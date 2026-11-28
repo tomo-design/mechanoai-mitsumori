@@ -32,10 +32,26 @@ textarea{min-height:84px}
 .err{color:var(--red);font-size:.88rem;margin:8px 0 0}
 .sum{white-space:pre-wrap;background:#fff;border:1px solid var(--line);border-radius:12px;padding:12px;font-size:.9rem}
 .small{font-size:.82rem;color:var(--muted)}
-.cam{position:relative;background:#111;border-radius:14px;overflow:hidden;aspect-ratio:4/3}
-.cam video{width:100%;height:100%;object-fit:cover;display:block}
-.cam .guide{position:absolute;inset:18% 6%;border:2px dashed rgba(255,255,255,.85);border-radius:10px}
-.scanmsg{margin:10px 0 0;font-size:.92rem}
+.scanwrap{position:relative;border:1px solid var(--line);border-radius:14px;overflow:hidden;background:#000}
+.scanwrap video{width:100%;display:block;max-height:46vh;min-height:220px;object-fit:cover;background:#000}
+.scanflash{position:absolute;inset:0;pointer-events:none;background:rgba(74,122,107,0)}
+.scanflash.hit{animation:scanHit .5s ease}
+@keyframes scanHit{0%{background:rgba(74,122,107,0)}25%{background:rgba(74,122,107,.4)}100%{background:rgba(74,122,107,0)}}
+.scanstatus{position:absolute;left:0;right:0;bottom:0;padding:8px 12px;font-size:.8rem;line-height:1.45;background:rgba(46,74,102,.82);color:#F2F1EE;display:flex;justify-content:space-between;align-items:center;gap:8px}
+.scanleft{display:flex;align-items:center;gap:7px;min-width:0}
+.scandot{flex:none;width:9px;height:9px;border-radius:50%;background:#7FC2AA;box-shadow:0 0 7px #7FC2AA;animation:scanPulse 1s infinite}
+@keyframes scanPulse{0%,100%{opacity:1;transform:scale(1)}50%{opacity:.3;transform:scale(.7)}}
+.torch{background:none;border:0;font-size:20px;padding:0 4px;opacity:.55;cursor:pointer}
+.scanctrls{display:flex;align-items:center;gap:8px;margin-top:8px;flex-wrap:wrap}
+.btn.sm{padding:8px 12px;font-size:.85rem;font-weight:700}
+.zoom{flex:1;display:flex;align-items:center;gap:8px;min-width:140px;font-size:.8rem;color:var(--muted)}
+.zoom input{flex:1}
+[hidden]{display:none!important}
+.prog{margin-top:10px;border:1px solid var(--line);border-radius:10px;padding:8px 10px;font-size:.88rem}
+.progqr{font-weight:700;color:var(--blue);margin-bottom:4px}
+.progrow{display:grid;grid-template-columns:1.4em 6.5em minmax(0,1fr);gap:4px;color:var(--muted)}
+.progrow.got{color:var(--ink)}.progrow.got .ico{color:var(--green);font-weight:700}
+.progrow .val{overflow-wrap:anywhere}
 .kv{display:grid;grid-template-columns:7.5em minmax(0,1fr);gap:4px 10px;font-size:.95rem}
 .kv dt{color:var(--muted)}.kv dd{margin:0;font-weight:700;overflow-wrap:anywhere}
 .cand{background:#fff;border:1px solid var(--line);border-radius:14px;padding:14px;margin:0 0 12px}
@@ -59,12 +75,13 @@ textarea{min-height:84px}
 <div class="bar" aria-hidden="true"><i id="bar"></i></div>
 <main id="app" aria-live="polite"></main>
 <script src="qr-parse.js?v=1"></script>
+<script src="scan.js?v=1"></script>
 <script>
 /* 見積もり代行 Phase 0：車検証QR（メカノAIの読み取りを流用）→ 問診 → 有料Geminiで診断 → 近くの整備工場を探す。
    ?mode=v1 で開くと、整備士が過去の実例を入れる形になり、最後に「答え」を入れて診断と見比べられる。 */
 (function(){
   var API = 'https://asia-northeast1-mecanoai.cloudfunctions.net/mitsumori';
-  var VERSION = 'monshin-0.2';
+  var VERSION = 'monshin-0.2.1';
   var MODE = /(^|[?&])mode=v1(&|$)/.test(location.search) ? 'v1' : 'v3';
   var app = document.getElementById('app'), bar = document.getElementById('bar');
 
@@ -211,57 +228,73 @@ textarea{min-height:84px}
     app.appendChild(el('div', { class:'nav' }, [back()]));
   }
 
-  /* ---------- 車検証QR（メカノAIの解読を流用。BarcodeDetector → ZXing(wasm)） ---------- */
-  var scanner = null, zxw = null, zxwLoading = null;
-  function ensureZx(){
-    if (zxw) return Promise.resolve(zxw);
-    if (zxwLoading) return zxwLoading;
-    zxwLoading = new Promise(function(res){
-      var boot = function(){ ZXingWASM.prepareZXingModule({ overrides:{ locateFile:function(f, p){ return /\.wasm$/.test(f) ? 'lib/' + f : p + f; } }, fireImmediately:true }).then(function(){ zxw = ZXingWASM; res(zxw); }, function(){ res(null); }); };
-      if (typeof ZXingWASM !== 'undefined') return boot();
-      var sc = document.createElement('script'); sc.src = 'lib/zxing-wasm-reader.js'; sc.onload = boot; sc.onerror = function(){ res(null); }; document.head.appendChild(sc);
-    });
-    return zxwLoading;
-  }
-  function zxText(r){ var t = r.text || ''; if (/�/.test(t) && r.bytes && r.bytes.length){ try { var t2 = new TextDecoder('shift_jis').decode(r.bytes); if (!/�/.test(t2)) t = t2; } catch(e){} } return t; }
-  function readImageData(id){
-    if (!zxw) return Promise.resolve([]);
-    return zxw.readBarcodes(id, { formats:['QRCode'], tryHarder:true, tryRotate:true, tryInvert:true, tryDownscale:true, maxNumberOfSymbols:6 }).then(function(rs){
-      var out = [];
-      rs.forEach(function(r){ if (r && r.isValid){ var t = zxText(r); if (t && out.indexOf(t) < 0) out.push(t); if (t && r.sequenceSize > 1 && r.sequenceIndex >= 0) qrSeq.set(t, { id:String(r.sequenceId || ''), idx:r.sequenceIndex, size:r.sequenceSize }); } });
-      return out;
-    }, function(){ return []; });
-  }
-  var native = null;
-  try { if ('BarcodeDetector' in window) native = new BarcodeDetector({ formats:['qr_code'] }); } catch(e){ native = null; }
+  /* ---------- 車検証QR（メカノAIのライブスキャンをそのまま移した scan.js を使う） ---------- */
+  var scanner = null;
   function fmtFirst(r){ return r && r.firstReg ? r.firstReg.year + '年' + r.firstReg.month + '月' : ''; }
   function renderScan(){
-    var payloads = new Set(), done = false;
-    var msg = el('p', { class:'scanmsg', text:'カメラを準備しています…' });
-    var video = el('video', { playsinline:'', muted:'', autoplay:'' });
-    var cam = el('div', { class:'cam' }, [video, el('div', { class:'guide' })]);
+    var payloads = new Set(), done = false, grace = null, CODE3_WAIT_MS = 4000;
+    var msgEl = el('span', { text:'カメラを準備しています…' });
+    var setMsg = function(t){ msgEl.textContent = t; };
+    var torch = el('button', { type:'button', class:'torch', 'aria-label':'ライト', text:'🔦', hidden:'' });
+    var video = el('video', { playsinline:'', muted:'', autoplay:'' }); video.muted = true;
+    var flashEl = el('div', { class:'scanflash' });
+    var cam = el('div', { class:'scanwrap' }, [video, flashEl,
+      el('div', { class:'scanstatus' }, [el('span', { class:'scanleft' }, [el('span', { class:'scandot' }), msgEl]), torch])]);
+    var camSw = el('button', { type:'button', class:'btn ghost sm', text:'🔄 カメラ切替', hidden:'' });
+    var zs = el('input', { type:'range', min:'1', max:'1', step:'0.1', value:'1', 'aria-label':'ズーム' });
+    var zw = el('label', { class:'zoom', hidden:'' }, [el('span', { text:'ズーム' }), zs]);
+    var rescanBtn = el('button', { type:'button', class:'btn ghost sm', text:'🔄 再スキャン', on:{ click:function(){
+      payloads.clear(); if (grace){ clearTimeout(grace); grace = null; } progress(); MScan.rescan().then(function(){ setMsg('再スキャン中：QRをはっきり写してください'); });
+    } } });
+    var prog = el('div', { class:'prog', hidden:'' });
     var file = el('input', { type:'file', accept:'image/*', capture:'environment', hidden:'' });
-    var box = el('div', { class:'q' }, [el('h2', { text:'車検証のQRコードを読みます' }),
-      el('p', { class:'hint', text:'車検証の右下などに並んでいる小さなQRコードを、枠の中に大きめに映してください。いくつか並んでいても大丈夫です。' }), cam, msg]);
-    app.appendChild(box);
+    app.appendChild(el('div', { class:'q' }, [el('h2', { text:'車検証のQRコードを読みます' }),
+      el('p', { class:'hint', text:'QRが4〜5個並ぶ車検証は、2つずつ横にずらして写してください（順番は問いません）。ぼやける時は少し離すか、画面をタップしてピントを合わせてください。' }),
+      cam, el('div', { class:'scanctrls' }, [camSw, zw, rescanBtn]), prog]));
     app.appendChild(file);
     app.appendChild(el('div', { class:'nav' }, [back(),
       el('button', { class:'btn sub', type:'button', text:'写真で読む', on:{ click:function(){ file.click(); } } }),
       el('button', { class:'btn sub', type:'button', text:'読めないので手で入れる', on:{ click:function(){ st.shaken = 'no'; render(); } } })]));
-    var cv = document.createElement('canvas'), cx = cv.getContext('2d', { willReadFrequently:true });
+
+    /* 読み取れた項目の進捗（メカノAIの updateScanProgress と同じ形） */
+    function progress(r){
+      var qs = qrStatus(payloads);
+      prog.textContent = '';
+      if (!qs.n){ prog.hidden = true; return; }
+      r = r || parsePayloads(payloads);
+      prog.appendChild(el('div', { class:'progqr', text:'QR ' + qs.n + '個 読み取り済み' + (r.code3 && qs.kinds.indexOf(2) >= 0 ? '' : ' — 残りのQRも写してください') }));
+      [['型式', r.type], ['初度登録', fmtFirst(r)], ['原動機の型式', r.engine], ['ナンバー', r.plate]].forEach(function(x){
+        prog.appendChild(el('div', { class:'progrow' + (x[1] ? ' got' : '') }, [el('span', { class:'ico', text:x[1] ? '✓' : '○' }), el('span', { class:'lbl', text:x[0] }), el('span', { class:'val', text:x[1] ? String(x[1]) : '未取得' })]));
+      });
+      prog.hidden = false;
+    }
     function add(list){
+      if (done) return;
       var before = payloads.size;
       list.forEach(function(t){ if (t) payloads.add(t); });
       if (payloads.size === before) return;
-      var r = parsePayloads(payloads);
-      if (r.code3 && r.type){ finish(r); return; }
-      msg.textContent = 'QRコードを ' + payloads.size + ' 個読みました。続けて、ほかのQRコードも映してください。';
+      var r = parsePayloads(payloads), qs = qrStatus(payloads);
+      progress(r);
+      // コード2（原動機の型式）とコード3（型式・初度登録）の両方が組み上がったら完了
+      if (r.type && r.code3 && qs.kinds.indexOf(2) >= 0 && qs.kinds.indexOf(3) >= 0){ finish(r); return; }
+      // 型式（コード3）が取れたら、原動機の型式（コード2）を少し待ってから完了。新しいQRを読むたびに数え直す
+      if (r.type && r.code3){
+        setMsg('✓ 型式を読みました。原動機の型式は別のQRにあります。横にずらして残りのQRも写してください');
+        if (grace) clearTimeout(grace);
+        grace = setTimeout(function(){ grace = null; if (!done) finish(parsePayloads(payloads)); }, CODE3_WAIT_MS);
+        return;
+      }
+      if (qs.kinds.indexOf(2) >= 0){ setMsg('あと少し：型式・初度登録は横に並んだ別のQRにあります。それも写してください'); return; }
+      setMsg('QR ' + payloads.size + '個 読めました。横にずらして残りのQRも写してください');
     }
     function finish(r){
-      if (done) return; done = true; if (scanner) scanner.stop();
+      if (done) return; done = true;
+      if (grace){ clearTimeout(grace); grace = null; }
+      if (scanner) scanner.stop();
+      if (navigator.vibrate) navigator.vibrate([60, 40, 60]);
       st.qr = { type:r.type || '', engine:r.engine || '', firstReg:fmtFirst(r), plate:r.plate || '', vin:r.vin || '' };
       app.textContent = '';
-      app.appendChild(el('div', { class:'q' }, [el('h2', { text:'車検証を読みました' }),
+      app.appendChild(el('div', { class:'q' }, [el('h2', { text:'✓ 車検証を読みました' }),
         el('dl', { class:'kv' }, [
           el('dt', { text:'型式' }), el('dd', { text:st.qr.type || '—' }),
           el('dt', { text:'初度登録' }), el('dd', { text:st.qr.firstReg || '—' }),
@@ -273,37 +306,21 @@ textarea{min-height:84px}
     }
     file.addEventListener('change', function(){
       var f = file.files && file.files[0]; if (!f) return;
-      msg.textContent = '写真を読んでいます…';
-      var img = new Image(), url = URL.createObjectURL(f);
-      img.onload = function(){
-        var w = img.naturalWidth, h = img.naturalHeight, sc = Math.min(1, 2400 / Math.max(w, h));
-        cv.width = Math.round(w * sc); cv.height = Math.round(h * sc); cx.drawImage(img, 0, 0, cv.width, cv.height); URL.revokeObjectURL(url);
-        ensureZx().then(function(){ return readImageData(cx.getImageData(0, 0, cv.width, cv.height)); }).then(function(list){
-          add(list);
-          if (!done) msg.textContent = list.length ? 'QRコードを ' + payloads.size + ' 個読みました。足りないので、もう1枚（QRコードに近づけて）撮ってください。' : 'この写真ではQRコードが読めませんでした。QRコードに近づけて、明るいところで撮ってください。';
-        });
-      };
-      img.src = url;
+      file.value = '';
+      setMsg('写真を読んでいます…');
+      MScan.decodePhoto(f).then(function(list){
+        if (done) return;
+        var before = payloads.size;
+        add(list);
+        if (!done && payloads.size === before) setMsg(list.length ? 'この写真のQRはもう読んであります。残りのQRに近づけて撮ってください。' : 'この写真ではQRが読めませんでした。QRに近づけて、明るいところで撮ってください。');
+      }, function(){ setMsg('写真を読めませんでした。もう一度撮ってください。'); });
     });
-    var stream = null, timer = null, busy = false;
-    scanner = { stop:function(){ if (timer) clearInterval(timer); timer = null; if (stream) stream.getTracks().forEach(function(t){ t.stop(); }); stream = null; scanner = null; } };
-    if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia){ msg.textContent = 'この端末ではカメラが使えません。「写真で読む」か「手で入れる」を選んでください。'; return; }
-    ensureZx();
-    navigator.mediaDevices.getUserMedia({ video:{ facingMode:'environment', width:{ ideal:1920 }, height:{ ideal:1080 } }, audio:false }).then(function(s){
-      if (!scanner){ s.getTracks().forEach(function(t){ t.stop(); }); return; }
-      stream = s; video.srcObject = s; video.play();
-      msg.textContent = 'QRコードを枠の中に映してください。';
-      timer = setInterval(function(){
-        if (busy || !video.videoWidth || done) return;
-        busy = true;
-        cv.width = video.videoWidth; cv.height = video.videoHeight; cx.drawImage(video, 0, 0);
-        var p = native ? native.detect(cv).then(function(rs){ return rs.map(function(r){ return r.rawValue; }); }, function(){ return []; }) : Promise.resolve([]);
-        p.then(function(list){
-          if (list.length >= 1 && native) return list;
-          return zxw ? readImageData(cx.getImageData(0, 0, cv.width, cv.height)).then(function(l2){ return list.concat(l2); }) : list;
-        }).then(function(list){ add(list); busy = false; }, function(){ busy = false; });
-      }, 350);
-    }, function(){ msg.textContent = 'カメラが使えませんでした。「写真で読む」か「手で入れる」を選んでください。'; });
+    scanner = { stop:function(){ MScan.stop(); if (grace){ clearTimeout(grace); grace = null; } scanner = null; } };
+    MScan.start({ video:video, onQr:function(t){ add([t]); }, setMsg:setMsg, torchBtn:torch, zoomWrap:zw, zoomSlider:zs, camSwitchBtn:camSw, flashEl:flashEl }).then(function(ok){
+      if (!scanner || done) return;
+      if (!ok){ setMsg('カメラを起動できませんでした（カメラの許可をご確認ください）。「写真で読む」か「手で入れる」を選んでください。'); return; }
+      if (!payloads.size) setMsg('自動で読み取り中… 車検証のQRを写してください');
+    });
   }
 
   function renderCat(){
