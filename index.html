@@ -66,6 +66,9 @@ textarea{min-height:84px}
 .shop .links{display:flex;gap:12px;flex-wrap:wrap;margin-top:6px;font-size:.9rem}
 .spin{display:inline-block;width:18px;height:18px;border:3px solid #c9d3dd;border-top-color:var(--blue);border-radius:50%;animation:sp 1s linear infinite;vertical-align:-3px;margin-right:8px}
 @keyframes sp{to{transform:rotate(360deg)}}
+.tag{display:inline-block;margin:0 0 6px;font-size:.78rem;font-weight:700;color:var(--blue);background:var(--blue-soft);border-radius:999px;padding:1px 10px}
+.conf{margin:0 0 12px;font-size:.92rem}
+.note{background:#fff;border:1px dashed var(--line);border-radius:12px;padding:10px 12px;margin:0 0 12px;font-size:.88rem}
 .answer{background:#fff8e6;border:1px dashed #d9b46a;border-radius:12px;padding:12px;font-size:.92rem}
 @media (max-width:380px){.opts{grid-template-columns:minmax(0,1fr)}}
 </style>
@@ -81,67 +84,83 @@ textarea{min-height:84px}
    ?mode=v1 で開くと、整備士が過去の実例を入れる形になり、最後に「答え」を入れて診断と見比べられる。 */
 (function(){
   var API = 'https://asia-northeast1-mecanoai.cloudfunctions.net/mitsumori';
-  var VERSION = 'monshin-0.2.1';
+  var VERSION = 'monshin-0.3';
   var MODE = /(^|[?&])mode=v1(&|$)/.test(location.search) ? 'v1' : 'v3';
   var app = document.getElementById('app'), bar = document.getElementById('bar');
 
-  /* ---------- 質問 ---------- */
-  var Q_KM = { id:'km', q:'走行距離（メーターの数字）', hint:'車検証には走行距離がないので、ここだけ教えてください', opts:['3万km未満','3〜6万km','6〜10万km','10〜15万km','15万km以上','わからない'] };
+  /* ---------- 質問（マルの改訂版 RESULT-REQUEST-059 §2 のとおり。車検証QRで分かる車の情報は聞かない） ---------- */
+  var Q_KM = { id:'km', q:'走行距離（メーターの数字）', hint:'車検証には走行距離がないので、ここは教えてください', opts:['〜3万km','3〜6万km','6〜10万km','10〜15万km','15万km〜','わからない'] };
+  var Q_KMNUM = { id:'kmNum', type:'text', opt:true, inputmode:'numeric', q:'走行距離の数字（わかれば）', hint:'部品の交換時期の目安に使います。わからなければ空でOK', ph:'例：82000' };
   var MANUAL_CAR = [
-    { id:'car', type:'text', q:'車の名前', hint:'例：タント、プリウス、ハイエース（わからなければ空でOK）', ph:'車の名前' },
-    { id:'year', q:'年式（だいたいでOK）', opts:['2009年まで','2010〜2014年','2015〜2019年','2020年から','わからない'] }
+    { id:'maker', q:'メーカー', opts:['トヨタ','レクサス','日産','ホンダ','マツダ','スバル','スズキ','ダイハツ','三菱','いすゞ','日野','三菱ふそう','輸入車','その他・わからない'] },
+    { id:'car', type:'text', opt:true, q:'車の名前', hint:'例：タント、プリウス、ハイエース（わからなければ空でOK）', ph:'車の名前' },
+    { id:'ktype', type:'text', opt:true, q:'型式（わかれば）', hint:'車検証の「型式」の欄の英数字。例：DBA-LA600S（わからなければ空でOK）', ph:'型式' },
+    { id:'year', q:'年式（だいたいでOK）', opts:['〜2009年','2010〜2014年','2015〜2019年','2020年〜','わからない'] }
   ];
   var CATS = [
-    { id:'noise', label:'音がする（異音）' }, { id:'vib', label:'揺れる・ハンドルがぶれる' }, { id:'lamp', label:'警告灯がついた' },
-    { id:'engine', label:'エンジンの調子が悪い（かからない・止まる・力がない）' }, { id:'brake', label:'ブレーキがおかしい' },
-    { id:'ac', label:'エアコンの不調' }, { id:'leak', label:'水・オイルが漏れている／においがする' }, { id:'other', label:'その他' }
+    { id:'noise', label:'異音' }, { id:'vib', label:'揺れ・ハンドルのぶれ' }, { id:'lamp', label:'警告灯' },
+    { id:'engine', label:'エンジンの不調' }, { id:'brake', label:'ブレーキ' },
+    { id:'ac', label:'エアコン' }, { id:'leak', label:'漏れ・におい' }, { id:'other', label:'その他' }
   ];
+  var Q_DRIVE = { id:'drive', q:'今の走り具合', opts:['普通に走れる','不安だが走れる','走れない（レッカー検討中）'] };
+  var LATER = 'あとでLINEで送れます（任意）';
   var BY_CAT = {
     noise: [
-      { id:'where', q:'どこから聞こえますか', opts:['前のほう','後ろのほう','エンジンのあたり','タイヤ・足回り','車の下','車内','わからない'] },
-      { id:'when', multi:true, q:'いつ鳴りますか（いくつでも）', opts:['エンジンをかけた直後','走り出すとき','加速しているとき','一定の速さで走っているとき','ブレーキを踏んだとき','曲がるとき','段差を越えたとき','止まっているとき'] },
-      { id:'sound', q:'どんな音ですか', opts:['キーキー・キュルキュル','ゴー・ゴロゴロ','カタカタ・コトコト','ガタン・ゴトン','ブーン・うなる音','シュー・空気がもれる音','その他'] },
-      { id:'change', q:'速さや回転で変わりますか', opts:['速いほど大きい','エンジンをふかすと大きい','変わらない','わからない'] }
+      { id:'where', q:'どこから聞こえますか', opts:['エンジンルーム','前の足回り','後ろの足回り','車内','分からない'] },
+      { id:'when', multi:true, q:'いつ鳴りますか（いくつでも）', opts:['走行中','停車中・アイドリング','加速時','減速・ブレーキ時','カーブ時','段差を越えたとき'] },
+      { id:'sound', q:'音の種類', hint:'音の録音・動画があれば、' + LATER, opts:['キーキー','ゴーゴー','カラカラ','キュルキュル','コトコト','ウォーン','その他'] },
+      { id:'change', q:'速さや回転で変わりますか', opts:['速いほど大きくなる','回転で変わる','変わらない','分からない'] },
+      { id:'speed', q:'鳴る速度域', opts:['低速','40〜60km','高速','速度に関係ない'] }
     ],
     vib: [
-      { id:'when', multi:true, q:'いつ揺れますか（いくつでも）', opts:['止まっているとき','走り出すとき','ある速さのときだけ','ブレーキを踏んだとき','加速しているとき','ずっと'] },
-      { id:'feel', multi:true, q:'どこで感じますか（いくつでも）', opts:['ハンドル','座席・床','ブレーキペダル','車全体'] },
-      { id:'speed', q:'揺れる速さ', opts:['40km/hまで','40〜80km/h','80km/h以上','速さに関係ない','わからない'] }
+      { id:'feel', multi:true, q:'どこで感じますか（いくつでも）', opts:['ハンドル','車体全体','ブレーキペダル','座席・床'] },
+      { id:'when', multi:true, q:'いつ揺れますか（いくつでも）', opts:['特定の速度域','ブレーキ時のみ','加速時','常時'] },
+      { id:'speed', q:'揺れる速度域', opts:['〜40km','40〜60km','60〜80km','80km〜'] },
+      { id:'pull', q:'ハンドルが取られますか', opts:['はい','いいえ'] }
     ],
     lamp: [
-      { id:'which', multi:true, q:'どの警告灯ですか（いくつでも）', hint:'写真はあとでLINEで送れます', opts:['エンジンの形','バッテリーの形','油（オイル）の形','温度計の形','ブレーキ・ABS','エアバッグ（人の形）','タイヤの形','その他・わからない'] },
-      { id:'blink', q:'ついている様子', opts:['ずっとついている','点滅している','ついたり消えたり','今は消えている'] },
-      { id:'drive', q:'走り方に変化はありますか', opts:['ない','力がない・加速しない','ガクガクする','変な音やにおいがする','わからない'] }
+      { id:'which', multi:true, q:'どの警告灯ですか（いくつでも）', hint:'ランプ部分の写真は、' + LATER, opts:['エンジン','バッテリー・充電','オイル・油圧','ABS','エアバッグ','その他'] },
+      { id:'blink', q:'点き方', opts:['点灯','点滅'] },
+      { id:'color', q:'色', opts:['赤','黄'] },
+      { id:'drive', multi:true, q:'走りの変化（いくつでも）', opts:['なし','加速しない','異音あり','振動あり','エンストしそう'] }
     ],
     engine: [
-      { id:'kind', q:'どんな様子ですか', opts:['エンジンがかからない','かかりにくい','走っている途中で止まる','止まっているとき回転が不安定','加速しない・力がない','ガクガクする'] },
-      { id:'crank', q:'キー（ボタン）を回したとき', opts:['セルは回るがかからない','セルが回らない','カチカチ音だけ','普通にかかる','わからない'] },
-      { id:'temp', q:'出る条件', opts:['寒い朝・冷えているとき','暖まってから','雨の日','いつも','わからない'] },
-      { id:'recent', multi:true, q:'最近のこと（あてはまれば）', opts:['ガソリンを入れた直後から','バッテリーを替えた','長く乗っていなかった','特にない'] }
+      { id:'kind', multi:true, q:'どんな様子ですか（いくつでも）', opts:['吹けない・加速しない','アイドリングが不安定','息つき・失火感','エンスト','黒煙・白煙'] },
+      { id:'crank', q:'セル（エンジンをかけるとき）の状態', opts:['元気に回る','弱々しい','回らない・カチカチ音','無音'] },
+      { id:'temp', q:'出る条件', opts:['冷えているとき','温まってから','加速時','常時'] },
+      { id:'recent', multi:true, q:'最近のこと（いくつでも）', opts:['給油直後','バッテリー交換した','長く乗っていない','なし'] }
     ],
     brake: [
-      { id:'kind', multi:true, q:'どんな様子ですか（いくつでも）', opts:['キーキー鳴る','ゴーゴー・ゴリゴリ鳴る','ペダルが深い・柔らかい','効きが悪い','片方に寄る','踏むと揺れる','サイドブレーキが効かない'] },
-      { id:'when', q:'いつ出ますか', opts:['踏み始め','強く踏んだとき','止まる直前','いつも','わからない'] }
+      { id:'kind', multi:true, q:'どんな様子ですか（いくつでも）', opts:['効きが悪い','ペダルが深い・ふわふわ','キーキー音','引きずる感じ・焦げ臭い','振動'] },
+      { id:'when', q:'いつ出ますか', opts:['踏んだとき','走行中ずっと','停車中'] }
     ],
     ac: [
-      { id:'kind', multi:true, q:'どんな様子ですか（いくつでも）', opts:['冷えない','暖まらない','風が弱い・出ない','くさい','音がする','水が車内にたれる'] },
-      { id:'when', q:'いつからですか', opts:['急に','だんだん','季節の初めに使ったら','わからない'] }
+      { id:'kind', multi:true, q:'どんな様子ですか（いくつでも）', opts:['冷えない・温まらない','風が出ない・弱い','異音','臭い'] },
+      { id:'since', q:'いつからですか', opts:['今日','数日前','1〜2週間前','1ヶ月以上前'] },
+      { id:'cond', q:'出る条件', opts:['停車中だけ','走行中も','常時'] }
     ],
     leak: [
-      { id:'color', q:'漏れているものの色', opts:['緑・ピンク・青（甘いにおい）','茶色・黒','赤','透明（水）','においだけ','わからない'] },
-      { id:'where', q:'どこの下ですか', opts:['前のタイヤのあいだ','前のタイヤのあたり','車の真ん中','後ろのほう','車内の足元'] },
-      { id:'amount', q:'量', opts:['数滴','手のひらくらい','水たまりになる','わからない'] },
-      { id:'smell', q:'においは', opts:['甘いにおい','焦げたにおい','ガソリンのにおい','においはない','わからない'] }
+      { id:'color', q:'漏れているものの色', opts:['透明','緑・ピンク','茶色・黒','赤っぽい','分からない'] },
+      { id:'where', q:'どこの下ですか', opts:['エンジン下','車体中央下','後ろ','分からない'] },
+      { id:'amount', q:'量', opts:['にじみ程度','ポタポタ垂れる','駐車場にたまる'] },
+      { id:'smell', q:'におい', hint:'漏れている所の写真は、' + LATER, opts:['なし','甘い','焦げ臭い','ガソリン臭い'] }
     ],
     other: [ { id:'free1', type:'textarea', q:'どんなことが気になりますか', hint:'例：ハンドルが重い、ドアが閉まりにくい など', ph:'気になること' } ]
   };
+  function has(k, o){ var x = st.a[k]; return Array.isArray(x) ? x.indexOf(o) >= 0 : x === o; }
   var COMMON_END = [
-    { id:'since', q:'いつからですか', opts:['今日','1週間以内','1か月以内','それより前'] },
-    { id:'trend', q:'だんだん悪くなっていますか', opts:['悪くなっている','変わらない','よくなったり悪くなったり','わからない'] },
-    { id:'freq', q:'どのくらい起きますか', opts:['毎回','ときどき','一度だけ'] },
-    { id:'service', q:'1か月以内に、整備や修理をしましたか', opts:['した（車検・点検を含む）','していない','わからない'] },
-    { id:'note', type:'textarea', opt:true, q:'ほかに気づいたこと（なくてOK）', hint:'写真・音・動画は、このあとLINEで送れます', ph:'例：右に曲がるときだけ鳴る、3日前に縁石にぶつけた' },
-    { id:'area', type:'text', q:'お住まいの市区町村', hint:'近くの整備工場を探すために使います', ph:'例：奄美市' }
+    { id:'since', q:'いつからですか', opts:['今日','数日前','1〜2週間前','1ヶ月以上前','ずっと前から'] },
+    { id:'trend', q:'だんだん悪くなっていますか', opts:['はい','いいえ','変わらない'] },
+    { id:'freq', q:'どのくらい起きますか', opts:['常時','ときどき','特定の条件のときだけ'] },
+    { id:'noCond', type:'text', opt:true, q:'症状が出ない条件（わかれば）', hint:'例：高速では出ない、温まると消える（なければ空でOK）', ph:'症状が出ないとき' },
+    { id:'service', multi:true, q:'直近3ヶ月の整備歴（いくつでも）', opts:['なし','オイル交換','タイヤ交換','バッテリー交換','車検','その他修理'] },
+    { id:'serviceOther', type:'text', opt:true, cond:function(){ return has('service', 'その他修理'); }, q:'その他修理の内容（ひとこと）', ph:'例：ドライブシャフトブーツ交換' },
+    { id:'otherShop', q:'ほかのお店で、診断や見積もりを受けましたか', opts:['なし','あり'] },
+    { id:'otherShopText', type:'text', opt:true, cond:function(){ return has('otherShop', 'あり'); }, q:'ほかのお店で言われたこと（ひとこと）', ph:'例：ディーラーでパッド交換と言われた、3万円' },
+    { id:'note', type:'textarea', opt:true, q:'ほかに気づいたこと（なくてOK）', hint:'写真・音・動画は、' + LATER, ph:'例：右に曲がるときだけ鳴る、3日前に縁石にぶつけた' },
+    { id:'area', type:'text', q:'お住まいの市区町村', hint:'近くの整備工場を探すために使います', ph:'例：奄美市' },
+    { id:'wantShops', type:'text', opt:true, q:'見積もりを聞いてほしい工場（あれば・2〜3軒）', hint:'なければ空でOK。近くの工場をこちらで探します', ph:'例：○○自動車、△△モータース' },
+    { id:'wish', q:'ご希望', opts:['とにかく安く','早く直したい','しっかり直したい'] }
   ];
   var V1_END = [
     { id:'answer', type:'textarea', q:'【答え】実際の原因と、した作業', hint:'診断には渡しません（あとで当たったかを比べるため）', ph:'例：フロントブレーキパッドの摩耗。パッド交換' },
@@ -149,16 +168,30 @@ textarea{min-height:84px}
   ];
 
   /* ---------- 状態 ---------- */
-  var st = { a:{}, cat:null, shaken:null, qr:null, i:0, t0:Date.now(), log:[], sent:false, diag:null, shops:null };
+  var st = { a:{}, cat:null, shaken:null, qr:null, i:0, t0:Date.now(), log:[], sent:false, diag:null, diagMeta:null, shops:null };
   var rid = Math.random().toString(36).slice(2, 10);
+  function catOf(id){ return CATS.filter(function(c){ return c.id === id; })[0]; }
+  /* メインの症状と、ほかに気になる症状（サブ）。サブに選んだ症状の質問も出す */
+  function cats(){
+    var a = st.cat ? [st.cat] : [];
+    (st.a.subs || []).forEach(function(l){ var c = CATS.filter(function(x){ return x.label === l; })[0]; if (c && a.indexOf(c.id) < 0) a.push(c.id); });
+    return a;
+  }
+  function subsQ(){
+    return { id:'subs', multi:true, opt:true, q:'ほかに気になる症状（あれば・いくつでも）', hint:'なければ、そのまま「次へ」',
+             opts:CATS.filter(function(c){ return c.id !== st.cat; }).map(function(c){ return c.label; }) };
+  }
   function screens(){
     var s = [{ id:'intro' }, { id:'shaken' }];
     if (st.shaken === 'yes') { s.push({ id:'scan' }); }
     else if (st.shaken === 'no') { MANUAL_CAR.forEach(function(q){ s.push({ id:q.id, qs:[q] }); }); }
     s.push({ id:'km', qs:[Q_KM] });
+    s.push({ id:'kmNum', qs:[Q_KMNUM] });
     s.push({ id:'cat' });
-    (BY_CAT[st.cat] || []).forEach(function(q){ s.push({ id:st.cat + '.' + q.id, qs:[q] }); });
-    COMMON_END.forEach(function(q){ s.push({ id:q.id, qs:[q] }); });
+    if (st.cat) s.push({ id:'subs', qs:[subsQ()] });
+    s.push({ id:'drive', qs:[Q_DRIVE] });
+    cats().forEach(function(c){ (BY_CAT[c] || []).forEach(function(q){ s.push({ id:c + '.' + q.id, qs:[q], cat:c }); }); });
+    COMMON_END.forEach(function(q){ if (!q.cond || q.cond()) s.push({ id:q.id, qs:[q] }); });
     if (MODE === 'v1') V1_END.forEach(function(q){ s.push({ id:q.id, qs:[q] }); });
     s.push({ id:'confirm' }); s.push({ id:'result' });
     return s;
@@ -169,10 +202,9 @@ textarea{min-height:84px}
     (kids || []).forEach(function(c){ if (c) n.appendChild(typeof c === 'string' ? document.createTextNode(c) : c); });
     return n;
   }
-  function key(q){ return (BY_CAT[st.cat] || []).indexOf(q) >= 0 ? st.cat + '.' + q.id : q.id; }
-  function answered(q){
-    var v = st.a[key(q)];
-    if (q.opt || (q.type === 'text' && q.id === 'car')) return true;
+  function answered(q, k){
+    var v = st.a[k];
+    if (q.opt) return true;
     return Array.isArray(v) ? v.length > 0 : !!(v && String(v).trim());
   }
   function back(){ return el('button', { class:'btn ghost', type:'button', text:'もどる', on:{ click:function(){ go(-1); } } }); }
@@ -184,8 +216,9 @@ textarea{min-height:84px}
     app.textContent = '';
     var f = { intro:renderIntro, shaken:renderShaken, scan:renderScan, cat:renderCat, confirm:renderConfirm, result:renderResult }[cur.id];
     if (f) return f();
-    var q = cur.qs[0], k = key(q);
-    var box = el('div', { class:'q' }, [el('h2', { text:q.q }), q.hint ? el('p', { class:'hint', text:q.hint }) : null]);
+    var q = cur.qs[0], k = cur.id;
+    var tag = cur.cat && cur.cat !== st.cat ? el('p', { class:'tag', text:'ほかの症状：' + catOf(cur.cat).label } ) : (cur.cat ? el('p', { class:'tag', text:catOf(cur.cat).label }) : null);
+    var box = el('div', { class:'q' }, [tag, el('h2', { text:q.q }), q.hint ? el('p', { class:'hint', text:q.hint }) : null]);
     var next = el('button', { class:'btn', text:'次へ', type:'button', on:{ click:function(){ go(1); } } });
     if (q.opts){
       var cur0 = st.a[k];
@@ -202,13 +235,14 @@ textarea{min-height:84px}
     } else {
       var inp = q.type === 'textarea' ? el('textarea', { placeholder:q.ph || '', maxlength:'400' }) : el('input', { type:'text', placeholder:q.ph || '', maxlength:'60' });
       inp.value = st.a[k] || '';
-      inp.addEventListener('input', function(){ st.a[k] = inp.value; next.disabled = !answered(q); });
+      if (q.inputmode) inp.setAttribute('inputmode', q.inputmode);
+      inp.addEventListener('input', function(){ st.a[k] = inp.value; next.disabled = !answered(q, k); });
       box.appendChild(inp);
       setTimeout(function(){ try { inp.focus(); } catch(e){} }, 50);
     }
     app.appendChild(box);
     app.appendChild(el('div', { class:'nav' }, [back(), next]));
-    if (next) next.disabled = !answered(q);
+    if (next) next.disabled = !answered(q, k);
   }
   function renderIntro(){
     app.appendChild(el('h1', { text: MODE === 'v1' ? '過去の実例を入れる（整備士用）' : '車の不調について、いくつか質問します' }));
@@ -324,11 +358,11 @@ textarea{min-height:84px}
   }
 
   function renderCat(){
-    var box = el('div', { class:'q' }, [el('h2', { text:'いちばん気になる症状を1つ選んでください' }), el('p', { class:'hint', text:'ほかにもあれば、あとの「ほかに気づいたこと」に書けます' })]);
+    var box = el('div', { class:'q' }, [el('h2', { text:'いちばん気になる症状を1つ選んでください' }), el('p', { class:'hint', text:'ほかにもあれば、次の画面で選べます。ブレーキを踏んだときの音は「ブレーキ」を選んでください' })]);
     var wrap = el('div', { class:'opts one' });
     CATS.forEach(function(c){
       wrap.appendChild(el('button', { class:'opt', type:'button', 'aria-pressed': st.cat === c.id ? 'true' : 'false', text:c.label, on:{ click:function(){
-        if (st.cat !== c.id){ Object.keys(st.a).forEach(function(k){ if (k.indexOf('.') > 0) delete st.a[k]; }); }
+        if (st.cat !== c.id){ Object.keys(st.a).forEach(function(k){ if (k.indexOf('.') > 0) delete st.a[k]; }); if (Array.isArray(st.a.subs)) st.a.subs = st.a.subs.filter(function(l){ return l !== c.label; }); }
         st.cat = c.id; go(1);
       } } }));
     });
@@ -337,24 +371,46 @@ textarea{min-height:84px}
   }
   function v(k){ var x = st.a[k]; return Array.isArray(x) ? x.join('、') : (x || ''); }
   function carInfo(){
-    if (st.shaken === 'yes' && st.qr) return { type:st.qr.type, engine:st.qr.engine, firstReg:st.qr.firstReg, km:v('km') };
-    return { name:v('car'), year:v('year'), km:v('km') };
+    var kmNum = String(v('kmNum')).replace(/[^\d]/g, '');
+    if (st.shaken === 'yes' && st.qr) return { type:st.qr.type, engine:st.qr.engine, firstReg:st.qr.firstReg, km:v('km'), kmNum:kmNum };
+    return { maker:v('maker'), name:v('car'), type:String(v('ktype')).trim(), year:v('year'), km:v('km'), kmNum:kmNum };
   }
-  function summary(withAnswer){
-    var cat = CATS.filter(function(c){ return c.id === st.cat; })[0], c = carInfo(), lines = [];
-    lines.push('【車】' + (c.type ? '型式 ' + c.type + (c.firstReg ? ' ／ 初度登録 ' + c.firstReg : '') : [c.name || '（車名なし）', c.year].filter(Boolean).join(' ／ ')) + (c.km ? ' ／ ' + c.km : ''));
-    lines.push('【いちばん気になる症状】' + (cat ? cat.label : ''));
-    (BY_CAT[st.cat] || []).forEach(function(q){ var x = v(st.cat + '.' + q.id); if (x) lines.push('・' + q.q.replace(/（いくつでも）/, '') + '：' + x); });
-    lines.push('【いつから】' + v('since') + '（' + v('trend') + '・' + v('freq') + '）');
-    lines.push('【1か月以内の整備】' + v('service'));
+  /* 診断に渡す文（マルの RESULT-REQUEST-059 §4 の形）。kind='diag' はAIに渡す文、'confirm' は確認画面用（希望・工場・V1の答えも出す） */
+  function summary(kind){
+    var c = carInfo(), lines = [], car = [];
+    if (c.maker) car.push('メーカー ' + c.maker);
+    if (c.name) car.push('車名 ' + c.name);
+    if (c.type) car.push('型式 ' + c.type + (st.qr ? '（車検証QR）' : ''));
+    if (c.firstReg) car.push('初度登録 ' + c.firstReg); else if (c.year) car.push('年式 ' + c.year);
+    if (c.engine) car.push('原動機の型式 ' + c.engine);
+    if (c.km || c.kmNum) car.push('走行距離 ' + (c.km || '') + (c.kmNum ? '（' + Number(c.kmNum).toLocaleString('ja-JP') + 'km）' : ''));
+    lines.push('【車両】' + (car.join(' ／ ') || '（不明）'));
+    var main = catOf(st.cat), subs = cats().slice(1).map(function(id){ return catOf(id).label; });
+    lines.push('【メインの症状】' + (main ? main.label : ''));
+    lines.push('【ほかに気になる症状】' + (subs.join('、') || 'なし'));
+    cats().forEach(function(id){
+      lines.push('【' + catOf(id).label + '】');
+      (BY_CAT[id] || []).forEach(function(q){ var x = v(id + '.' + q.id); if (x) lines.push('・' + q.q.replace(/（いくつでも）/, '') + '：' + x); });
+    });
+    lines.push('【いつから】' + v('since'));
+    lines.push('【だんだん悪くなっているか】' + v('trend'));
+    lines.push('【頻度】' + v('freq'));
+    if (v('noCond')) lines.push('【症状が出ない条件】' + v('noCond'));
+    lines.push('【直近3ヶ月の整備歴】' + v('service') + (v('serviceOther') ? '（その他修理：' + v('serviceOther') + '）' : ''));
+    lines.push('【他店での診断・見積もり】' + v('otherShop') + (v('otherShopText') ? '（' + v('otherShopText') + '）' : ''));
+    lines.push('【今の走り具合】' + v('drive'));
     if (v('note')) lines.push('【ほかに気づいたこと】' + v('note'));
-    lines.push('【地域】' + v('area'));
-    if (withAnswer && MODE === 'v1'){ lines.push(''); lines.push('――答え（AIには渡さない）――'); lines.push('原因と作業：' + v('answer')); if (v('answerCost')) lines.push('金額：' + v('answerCost')); }
+    lines.push('【市区町村】' + v('area'));
+    if (kind === 'confirm'){
+      if (v('wantShops')) lines.push('【見積もりを聞いてほしい工場】' + v('wantShops'));
+      lines.push('【ご希望】' + v('wish'));
+      if (MODE === 'v1'){ lines.push(''); lines.push('――答え（AIには渡さない）――'); lines.push('原因と作業：' + v('answer')); if (v('answerCost')) lines.push('金額：' + v('answerCost')); }
+    }
     return lines.join('\n');
   }
   function renderConfirm(){
     app.appendChild(el('h1', { text:'この内容で診断します' }));
-    app.appendChild(el('div', { class:'sum', text:summary(true) }));
+    app.appendChild(el('div', { class:'sum', text:summary('confirm') }));
     var err = el('p', { class:'err', role:'alert', hidden:'' });
     var send = el('button', { class:'btn', type:'button', text:'診断する', on:{ click:function(){ diagnose(send, err); } } });
     app.appendChild(err);
@@ -366,7 +422,7 @@ textarea{min-height:84px}
       .then(function(res){ if (!res || !res.ok) throw new Error((res && res.error) || 'うまくいきませんでした。少し時間をおいて、もう一度お試しください。'); return res; });
   }
   function record(done){
-    return { v:VERSION, mode:MODE, id:rid, done:!!done, cat:st.cat, shaken:st.shaken, qrRead:!!st.qr, answers:st.a, summary:summary(false),
+    return { v:VERSION, mode:MODE, id:rid, done:!!done, cat:st.cat, cats:cats(), shaken:st.shaken, qrRead:!!st.qr, answers:st.a, summary:summary('diag'),
              totalSec:Math.round((Date.now() - st.t0) / 1000), lastScreen:screens()[st.i].id, steps:st.log, ua:navigator.userAgent.slice(0, 120), at:new Date().toISOString() };
   }
   function sendLog(done){ try { navigator.sendBeacon(API, JSON.stringify({ action:'log', data:record(done) })); } catch(e){} }
@@ -375,30 +431,42 @@ textarea{min-height:84px}
     btn.appendChild(el('span', { class:'spin' })); btn.appendChild(document.createTextNode('診断しています（30秒〜1分）'));
     err.hidden = true;
     if (!st.sent){ st.sent = true; sendLog(true); }
-    post('diagnose', { car:carInfo(), summary:summary(false), mode:MODE }).then(function(res){ st.diag = res.data; go(1); })
+    post('diagnose', { car:carInfo(), summary:summary('diag'), mode:MODE }).then(function(res){ st.diag = res.data; st.diagMeta = { id:res.id, issuedAt:res.issuedAt }; go(1); })
       .catch(function(e){ btn.disabled = false; btn.textContent = 'もう一度診断する'; err.textContent = e.message; err.hidden = false; });
   }
+  /* 診断の結果。信憑性の方針（2026-11-28 社長方針）：断定しない・金額は「その候補が原因だった場合の概算」・確定は入庫診断のあと・発行時点のまま保存 */
   function renderResult(){
-    var d = st.diag || {}, secs = Math.round((Date.now() - st.t0) / 1000);
-    app.appendChild(el('h1', { text:'原因の候補' }));
-    app.appendChild(el('p', { class:'lead', text:(d.carName ? d.carName + '　' : '') + '問診からの見立てです。最終的な判断は、工場で車を見てからになります。' }));
-    if (d.safety){
-      var lv = d.safety.level || '', cls = lv === 'すぐ止める' ? 's0' : (lv === '早めに点検' ? 's1' : 's2');
-      app.appendChild(el('div', { class:'safe ' + cls }, [el('b', { text:'このまま乗ってよいか：' + lv }), el('div', { text:d.safety.why || '' })]));
+    var d = st.diag || {}, m = st.diagMeta || {}, secs = Math.round((Date.now() - st.t0) / 1000);
+    app.appendChild(el('h1', { text:'原因の候補（問診からの見立て）' }));
+    app.appendChild(el('p', { class:'lead', text:(d.carName ? d.carName + '　' : '') + '断定ではありません。原因が確定するのは、工場で車を見てから（入庫診断のあと）です。' }));
+    if (d.summary) app.appendChild(el('div', { class:'q' }, [el('h2', { text:'まとめ' }), el('p', { text:d.summary })]));
+    var u = d.urgency || {};
+    if (u.level){
+      var cls = u.level === 'すぐ入庫' ? 's0' : (u.level === '早めに入庫' ? 's1' : 's2');
+      app.appendChild(el('div', { class:'safe ' + cls }, [el('b', { text:'緊急性：' + u.level }), el('div', { text:u.why || '' })]));
     }
+    if (d.confidence) app.appendChild(el('p', { class:'conf' }, [el('b', { text:'確信度：' + d.confidence }), d.confidenceWhy ? '　' + d.confidenceWhy : '']));
     (d.candidates || []).forEach(function(c, i){
       var p = Math.max(0, Math.min(100, parseInt(c.probability, 10) || 0));
       app.appendChild(el('div', { class:'cand' }, [
         el('h3', {}, [el('span', { class:'n', text:String(i + 1) }), el('span', { text:c.name }), el('span', { class:'small', text:p + '%' })]),
         el('div', { class:'prob' }, [el('i', { style:'width:' + p + '%' })]),
-        el('p', {}, [el('b', { text:'理由' }), c.reason || '']),
-        el('p', {}, [el('b', { text:'工場でする作業' }), c.work || '']),
-        el('p', {}, [el('b', { text:'費用の目安' }), c.cost || '']),
-        el('p', {}, [el('b', { text:'工場で確かめること' }), c.check || ''])
+        el('p', {}, [el('b', { text:'根拠' }), c.reason || '']),
+        el('p', {}, [el('b', { text:'想定される作業' }), c.work || '']),
+        el('p', {}, [el('b', { text:'この原因だった場合の金額（概算）' }), c.cost || '']),
+        el('p', {}, [el('b', { text:'工場での点検' }), c.check || '']),
+        c.selfCheck ? el('p', {}, [el('b', { text:'ご自身でできる確認' }), c.selfCheck]) : null,
+        c.confirmOnSite ? el('p', {}, [el('b', { text:'車を見て確定すること' }), c.confirmOnSite]) : null
       ]));
     });
+    app.appendChild(el('div', { class:'note' }, [el('b', { text:'金額について' }),
+      el('div', { text:'上の金額は、その候補が原因だった場合の概算です。原因が違えば金額も変わります。正式な金額は、工場の入庫診断と見積もりのあとに決まります。' })]));
     if (d.firstStep) app.appendChild(el('div', { class:'q' }, [el('h2', { text:'まずすること' }), el('p', { text:d.firstStep })]));
-    if (MODE === 'v1') app.appendChild(el('div', { class:'answer' }, [el('b', { text:'答え（入れた実例）' }), el('div', { text:v('answer') + (v('answerCost') ? '（' + v('answerCost') + '）' : '') })]));
+    if (MODE === 'v1'){
+      if (d.missingInfo) app.appendChild(el('div', { class:'q' }, [el('h2', { text:'問診で足りなかったこと（V1の記録用）' }), el('p', { text:d.missingInfo })]));
+      app.appendChild(el('div', { class:'answer' }, [el('b', { text:'答え（入れた実例）' }), el('div', { text:v('answer') + (v('answerCost') ? '（' + v('answerCost') + '）' : '') })]));
+    }
+    if (m.id) app.appendChild(el('p', { class:'small', text:'診断番号 ' + m.id + '（' + new Date(m.issuedAt).toLocaleString('ja-JP') + ' 発行）。この診断は発行したときの内容のまま保存し、あとから書き換えません。' }));
     app.appendChild(el('h2', { class:'sec', text:'近くの整備工場' }));
     var shopBox = el('div', {});
     app.appendChild(shopBox);
