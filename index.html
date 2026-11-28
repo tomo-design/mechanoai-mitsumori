@@ -399,7 +399,6 @@ textarea{min-height:84px}
         box.appendChild(el('div', { class:'shop' }, [
           el('h3', { text:x.name }),
           x.address ? el('p', { text:x.address }) : null,
-          x.note ? el('p', { class:'small', text:x.note }) : null,
           el('div', { class:'links' }, [
             x.phone ? el('a', { href:'tel:' + x.phone.replace(/[^0-9+]/g, ''), text:'電話 ' + x.phone }) : null,
             el('a', { href:maps, target:'_blank', rel:'noopener', text:'Googleマップで見る' })
