@@ -84,7 +84,7 @@ textarea{min-height:84px}
    ?mode=v1 で開くと、整備士が過去の実例を入れる形になり、最後に「答え」を入れて診断と見比べられる。 */
 (function(){
   var API = 'https://asia-northeast1-mecanoai.cloudfunctions.net/mitsumori';
-  var VERSION = 'monshin-0.3';
+  var VERSION = 'monshin-0.3.1';
   var MODE = /(^|[?&])mode=v1(&|$)/.test(location.search) ? 'v1' : 'v3';
   var app = document.getElementById('app'), bar = document.getElementById('bar');
 
@@ -108,6 +108,7 @@ textarea{min-height:84px}
     noise: [
       { id:'where', q:'どこから聞こえますか', opts:['エンジンルーム','前の足回り','後ろの足回り','車内','分からない'] },
       { id:'when', multi:true, q:'いつ鳴りますか（いくつでも）', opts:['走行中','停車中・アイドリング','加速時','減速・ブレーキ時','カーブ時','段差を越えたとき'] },
+      { id:'turn', q:'曲がるとき、音は変わりますか', opts:['右に曲がると大きい','左に曲がると大きい','どちらも','変わらない'] },
       { id:'sound', q:'音の種類', hint:'音の録音・動画があれば、' + LATER, opts:['キーキー','ゴーゴー','カラカラ','キュルキュル','コトコト','ウォーン','その他'] },
       { id:'change', q:'速さや回転で変わりますか', opts:['速いほど大きくなる','回転で変わる','変わらない','分からない'] },
       { id:'speed', q:'鳴る速度域', opts:['低速','40〜60km','高速','速度に関係ない'] }
@@ -411,6 +412,12 @@ textarea{min-height:84px}
   function renderConfirm(){
     app.appendChild(el('h1', { text:'この内容で診断します' }));
     app.appendChild(el('div', { class:'sum', text:summary('confirm') }));
+    /* 2026-11-28 社長決定：申し込み前に「2軒以上取れなければ無料」と返金の条件を並べて出す（計画書§13） */
+    if (MODE !== 'v1') app.appendChild(el('div', { class:'note' }, [el('b', { text:'お約束' }), el('ul', {}, [
+      el('li', { text:'見積もりが2軒以上取れなければ、無料です。' }),
+      el('li', { text:'工場で直した原因が、診断の候補に無かった場合は返金します。' }),
+      el('li', { text:'返金の条件：診断から60日以内に、修理明細の写真を送っていただくこと。候補に無かったかどうかは、当方が明細を見て判断します。' }),
+      el('li', { text:'工場に行かなかった場合・直さなかった場合は、返金の対象外です。' })])]));
     var err = el('p', { class:'err', role:'alert', hidden:'' });
     var send = el('button', { class:'btn', type:'button', text:'診断する', on:{ click:function(){ diagnose(send, err); } } });
     app.appendChild(err);
