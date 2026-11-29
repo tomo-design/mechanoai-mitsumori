@@ -84,7 +84,7 @@ textarea{min-height:84px}
    ?mode=v1 で開くと、整備士が過去の実例を入れる形になり、最後に「答え」を入れて診断と見比べられる。 */
 (function(){
   var API = 'https://asia-northeast1-mecanoai.cloudfunctions.net/mitsumori';
-  var VERSION = 'monshin-0.3.1';
+  var VERSION = 'monshin-0.4';
   var MODE = /(^|[?&])mode=v1(&|$)/.test(location.search) ? 'v1' : 'v3';
   var app = document.getElementById('app'), bar = document.getElementById('bar');
 
@@ -100,10 +100,10 @@ textarea{min-height:84px}
   var CATS = [
     { id:'noise', label:'異音' }, { id:'vib', label:'揺れ・ハンドルのぶれ' }, { id:'lamp', label:'警告灯' },
     { id:'engine', label:'エンジンの不調' }, { id:'brake', label:'ブレーキ' },
-    { id:'ac', label:'エアコン' }, { id:'leak', label:'漏れ・におい' }, { id:'other', label:'その他' }
+    { id:'ac', label:'エアコン' }, { id:'leak', label:'漏れ・におい' }, { id:'body', label:'キズ・へこみ（板金・塗装）' }, { id:'other', label:'その他' }
   ];
   var Q_DRIVE = { id:'drive', q:'今の走り具合', opts:['普通に走れる','不安だが走れる','走れない（レッカー検討中）'] };
-  var LATER = 'あとでLINEで送れます（任意）';
+  var LATER = 'あとの画面で入れられます（任意）';
   var BY_CAT = {
     noise: [
       { id:'where', q:'どこから聞こえますか', opts:['エンジンルーム','前の足回り','後ろの足回り','車内','分からない'] },
@@ -146,19 +146,31 @@ textarea{min-height:84px}
       { id:'amount', q:'量', opts:['にじみ程度','ポタポタ垂れる','駐車場にたまる'] },
       { id:'smell', q:'におい', hint:'漏れている所の写真は、' + LATER, opts:['なし','甘い','焦げ臭い','ガソリン臭い'] }
     ],
+    /* 2026-11-28 社長「板金と答えたあとも、不具合の質問ばかりだった」→ 板金向けの質問。不具合向けの共通の質問（fault）は出さない */
+    body: [
+      { id:'part', multi:true, q:'どこですか（いくつでも）', opts:['前のバンパー','後ろのバンパー','ボンネット','ドア','フェンダー（タイヤの上）','屋根','ミラー','ライト','ホイール','その他'] },
+      { id:'side', q:'どちら側ですか', opts:['右','左','前','後ろ','両側・何か所も'] },
+      { id:'kind', multi:true, q:'どんな傷みですか（いくつでも）', opts:['こすりキズ（線キズ）','へこみ','割れ・穴','塗装のはがれ・サビ','部品が外れかけ・ずれ'] },
+      { id:'size', q:'大きさ（いちばん大きい所）', opts:['10円玉くらいまで','手のひらくらい','A4の紙くらい','それより大きい'] },
+      { id:'depth', q:'キズの深さ', hint:'爪が引っかかるか、下の色（白・灰色・銀色）が見えるかで見てください', opts:['表面だけ（爪が引っかからない）','下の色が見える','へこみだけで塗装は無事','分からない'] },
+      { id:'func', multi:true, q:'ほかに困っていること（いくつでも）', opts:['なし','ドアやトランクが閉まりにくい','ライトが割れた・点かない','ミラーが動かない','走ると音がする'] },
+      { id:'cause', q:'どうなりましたか', opts:['自分でぶつけた・こすった','相手がいる事故','当て逃げ・いつの間にか','その他'] },
+      { id:'ins', q:'保険は使いますか', opts:['使わない（自費）','使う予定','まだ決めていない'] },
+      { id:'finish', q:'直し方のご希望', opts:['元どおりきれいに','目立たなければ安く','中古部品・交換でもよい','おまかせ'] }
+    ],
     other: [ { id:'free1', type:'textarea', q:'どんなことが気になりますか', hint:'例：ハンドルが重い、ドアが閉まりにくい など', ph:'気になること' } ]
   };
   function has(k, o){ var x = st.a[k]; return Array.isArray(x) ? x.indexOf(o) >= 0 : x === o; }
   var COMMON_END = [
     { id:'since', q:'いつからですか', opts:['今日','数日前','1〜2週間前','1ヶ月以上前','ずっと前から'] },
-    { id:'trend', q:'だんだん悪くなっていますか', opts:['はい','いいえ','変わらない'] },
-    { id:'freq', q:'どのくらい起きますか', opts:['常時','ときどき','特定の条件のときだけ'] },
-    { id:'noCond', type:'text', opt:true, q:'症状が出ない条件（わかれば）', hint:'例：高速では出ない、温まると消える（なければ空でOK）', ph:'症状が出ないとき' },
-    { id:'service', multi:true, q:'直近3ヶ月の整備歴（いくつでも）', opts:['なし','オイル交換','タイヤ交換','バッテリー交換','車検','その他修理'] },
-    { id:'serviceOther', type:'text', opt:true, cond:function(){ return has('service', 'その他修理'); }, q:'その他修理の内容（ひとこと）', ph:'例：ドライブシャフトブーツ交換' },
+    { id:'trend', fault:true, q:'だんだん悪くなっていますか', opts:['はい','いいえ','変わらない'] },
+    { id:'freq', fault:true, q:'どのくらい起きますか', opts:['常時','ときどき','特定の条件のときだけ'] },
+    { id:'noCond', fault:true, type:'text', opt:true, q:'症状が出ない条件（わかれば）', hint:'例：高速では出ない、温まると消える（なければ空でOK）', ph:'症状が出ないとき' },
+    { id:'service', fault:true, multi:true, q:'直近3ヶ月の整備歴（いくつでも）', opts:['なし','オイル交換','タイヤ交換','バッテリー交換','車検','その他修理'] },
+    { id:'serviceOther', type:'text', opt:true, fault:true, cond:function(){ return has('service', 'その他修理'); }, q:'その他修理の内容（ひとこと）', ph:'例：ドライブシャフトブーツ交換' },
     { id:'otherShop', q:'ほかのお店で、診断や見積もりを受けましたか', opts:['なし','あり'] },
     { id:'otherShopText', type:'text', opt:true, cond:function(){ return has('otherShop', 'あり'); }, q:'ほかのお店で言われたこと（ひとこと）', ph:'例：ディーラーでパッド交換と言われた、3万円' },
-    { id:'note', type:'textarea', opt:true, q:'ほかに気づいたこと（なくてOK）', hint:'写真・音・動画は、' + LATER, ph:'例：右に曲がるときだけ鳴る、3日前に縁石にぶつけた' },
+    { id:'note', type:'textarea', opt:true, q:'ほかに気づいたこと（なくてOK）', hint:'写真・動画は、' + LATER, ph:'例：右に曲がるときだけ鳴る、3日前に縁石にぶつけた' },
     { id:'area', type:'text', q:'お住まいの市区町村', hint:'近くの整備工場を探すために使います', ph:'例：奄美市' },
     { id:'wantShops', type:'text', opt:true, q:'見積もりを聞いてほしい工場（あれば・2〜3軒）', hint:'なければ空でOK。近くの工場をこちらで探します', ph:'例：○○自動車、△△モータース' },
     { id:'wish', q:'ご希望', opts:['とにかく安く','早く直したい','しっかり直したい'] }
@@ -169,7 +181,7 @@ textarea{min-height:84px}
   ];
 
   /* ---------- 状態 ---------- */
-  var st = { a:{}, cat:null, shaken:null, qr:null, i:0, t0:Date.now(), log:[], sent:false, diag:null, diagMeta:null, shops:null };
+  var st = { a:{}, media:[], cat:null, shaken:null, qr:null, i:0, t0:Date.now(), log:[], sent:false, diag:null, diagMeta:null, shops:null };
   var rid = Math.random().toString(36).slice(2, 10);
   function catOf(id){ return CATS.filter(function(c){ return c.id === id; })[0]; }
   /* メインの症状と、ほかに気になる症状（サブ）。サブに選んだ症状の質問も出す */
@@ -182,6 +194,8 @@ textarea{min-height:84px}
     return { id:'subs', multi:true, opt:true, q:'ほかに気になる症状（あれば・いくつでも）', hint:'なければ、そのまま「次へ」',
              opts:CATS.filter(function(c){ return c.id !== st.cat; }).map(function(c){ return c.label; }) };
   }
+  /* キズ・へこみだけのとき（ほかの症状なし）は、不具合向けの質問（走り具合・悪化・頻度・出ない条件・整備歴）を出さない */
+  function bodyOnly(){ var c = cats(); return c.length === 1 && c[0] === 'body'; }
   function screens(){
     var s = [{ id:'intro' }, { id:'shaken' }];
     if (st.shaken === 'yes') { s.push({ id:'scan' }); }
@@ -190,11 +204,11 @@ textarea{min-height:84px}
     s.push({ id:'kmNum', qs:[Q_KMNUM] });
     s.push({ id:'cat' });
     if (st.cat) s.push({ id:'subs', qs:[subsQ()] });
-    s.push({ id:'drive', qs:[Q_DRIVE] });
+    if (!bodyOnly()) s.push({ id:'drive', qs:[Q_DRIVE] });
     cats().forEach(function(c){ (BY_CAT[c] || []).forEach(function(q){ s.push({ id:c + '.' + q.id, qs:[q], cat:c }); }); });
-    COMMON_END.forEach(function(q){ if (!q.cond || q.cond()) s.push({ id:q.id, qs:[q] }); });
+    COMMON_END.forEach(function(q){ if ((!q.cond || q.cond()) && !(q.fault && bodyOnly())) s.push({ id:q.id, qs:[q] }); });
     if (MODE === 'v1') V1_END.forEach(function(q){ s.push({ id:q.id, qs:[q] }); });
-    s.push({ id:'confirm' }); s.push({ id:'result' });
+    s.push({ id:'media' }); s.push({ id:'confirm' }); s.push({ id:'result' });
     return s;
   }
   function el(tag, attrs, kids){
@@ -215,7 +229,7 @@ textarea{min-height:84px}
     var S = screens(), cur = S[st.i];
     bar.style.width = Math.round(st.i / (S.length - 1) * 100) + '%';
     app.textContent = '';
-    var f = { intro:renderIntro, shaken:renderShaken, scan:renderScan, cat:renderCat, confirm:renderConfirm, result:renderResult }[cur.id];
+    var f = { intro:renderIntro, shaken:renderShaken, scan:renderScan, cat:renderCat, media:renderMedia, confirm:renderConfirm, result:renderResult }[cur.id];
     if (f) return f();
     var q = cur.qs[0], k = cur.id;
     var tag = cur.cat && cur.cat !== st.cat ? el('p', { class:'tag', text:'ほかの症状：' + catOf(cur.cat).label } ) : (cur.cat ? el('p', { class:'tag', text:catOf(cur.cat).label }) : null);
@@ -394,12 +408,16 @@ textarea{min-height:84px}
       (BY_CAT[id] || []).forEach(function(q){ var x = v(id + '.' + q.id); if (x) lines.push('・' + q.q.replace(/（いくつでも）/, '') + '：' + x); });
     });
     lines.push('【いつから】' + v('since'));
-    lines.push('【だんだん悪くなっているか】' + v('trend'));
-    lines.push('【頻度】' + v('freq'));
-    if (v('noCond')) lines.push('【症状が出ない条件】' + v('noCond'));
-    lines.push('【直近3ヶ月の整備歴】' + v('service') + (v('serviceOther') ? '（その他修理：' + v('serviceOther') + '）' : ''));
+    if (!bodyOnly()){
+      lines.push('【だんだん悪くなっているか】' + v('trend'));
+      lines.push('【頻度】' + v('freq'));
+      if (v('noCond')) lines.push('【症状が出ない条件】' + v('noCond'));
+      lines.push('【直近3ヶ月の整備歴】' + v('service') + (v('serviceOther') ? '（その他修理：' + v('serviceOther') + '）' : ''));
+    }
     lines.push('【他店での診断・見積もり】' + v('otherShop') + (v('otherShopText') ? '（' + v('otherShopText') + '）' : ''));
-    lines.push('【今の走り具合】' + v('drive'));
+    if (!bodyOnly()) lines.push('【今の走り具合】' + v('drive'));
+    var nImg = st.media.filter(function(m){ return m.kind === 'image'; }).length, nVid = st.media.length - nImg;
+    if (st.media.length) lines.push('【写真・動画】' + [nImg ? '写真' + nImg + '枚' : '', nVid ? '動画' + nVid + '本' : ''].filter(Boolean).join('・'));
     if (v('note')) lines.push('【ほかに気づいたこと】' + v('note'));
     lines.push('【市区町村】' + v('area'));
     if (kind === 'confirm'){
@@ -408,6 +426,59 @@ textarea{min-height:84px}
       if (MODE === 'v1'){ lines.push(''); lines.push('――答え（AIには渡さない）――'); lines.push('原因と作業：' + v('answer')); if (v('answerCost')) lines.push('金額：' + v('answerCost')); }
     }
     return lines.join('\n');
+  }
+  /* 写真・動画（2026-11-28 社長「動画など入れれるとこなかった」）。診断のAIに一緒に渡す。サーバーには保存しない。
+     shortcut: 1回の送信は10MBまで（サーバーの受け口の上限）なので、動画は5MB（10秒ほど）・1本まで。長い動画が要るなら、保存先（Storage）に直接上げる形に変える */
+  var MAX_IMG = 4, MAX_VID_BYTES = 5 * 1024 * 1024;
+  function readB64(blob){ return new Promise(function(ok, ng){ var r = new FileReader(); r.onload = function(){ ok(String(r.result).split(',')[1]); }; r.onerror = ng; r.readAsDataURL(blob); }); }
+  function shrinkImg(file){
+    return new Promise(function(ok, ng){
+      var img = new Image(), url = URL.createObjectURL(file);
+      img.onload = function(){
+        var k = Math.min(1, 1280 / Math.max(img.width, img.height)), c = document.createElement('canvas');
+        c.width = Math.round(img.width * k); c.height = Math.round(img.height * k);
+        c.getContext('2d').drawImage(img, 0, 0, c.width, c.height); URL.revokeObjectURL(url);
+        c.toBlob(function(b){ b ? ok(b) : ng(new Error('img')); }, 'image/jpeg', 0.8);
+      };
+      img.onerror = function(){ URL.revokeObjectURL(url); ng(new Error('img')); };
+      img.src = url;
+    });
+  }
+  function renderMedia(){
+    var body = cats().indexOf('body') >= 0, noise = cats().indexOf('noise') >= 0;
+    app.appendChild(el('h2', { text:'写真・動画（あれば）' }));
+    app.appendChild(el('p', { class:'hint', text: body ? 'キズ・へこみの「車全体が入った写真」と「近くの写真」があると、直し方と金額が絞れます。'
+      : noise ? '音が入った短い動画（10秒ほど）があると、音の出どころが絞れます。' : '気になる所（ランプ・漏れ・キズなど）の写真や、短い動画があれば入れてください。' }));
+    app.appendChild(el('p', { class:'hint', text:'写真は' + MAX_IMG + '枚まで、動画は1本・10秒ほどまで。なければ、そのまま「次へ」。ナンバーやお顔は写らないようにしてください。' }));
+    var err = el('p', { class:'err', role:'alert', hidden:'' });
+    var list = el('div', { class:'opts one' });
+    st.media.forEach(function(m, i){
+      list.appendChild(el('div', { class:'sum' }, [(m.kind === 'image' ? '📷 写真 ' : '🎥 動画 ') + m.name + '（' + Math.max(1, Math.round(m.size / 1024)) + 'KB） ',
+        el('button', { class:'btn ghost sm', type:'button', text:'消す', on:{ click:function(){ st.media.splice(i, 1); render(); } } })]));
+    });
+    var file = el('input', { type:'file', accept:'image/*,video/*', multiple:'', hidden:'' });
+    file.addEventListener('change', function(){
+      var fs = Array.prototype.slice.call(file.files || []), msgs = [];
+      fs.reduce(function(p, f){
+        return p.then(function(){
+          var isVid = /^video\//.test(f.type), nImg = st.media.filter(function(m){ return m.kind === 'image'; }).length;
+          if (isVid){
+            if (st.media.some(function(m){ return m.kind === 'video'; })) { msgs.push('動画は1本までです。'); return; }
+            if (f.size > MAX_VID_BYTES) { msgs.push('動画が長すぎます（10秒ほどまで）。短く撮り直すか、あとでLINEで送ってください。'); return; }
+            return readB64(f).then(function(d){ st.media.push({ kind:'video', mime:f.type, data:d, name:f.name.slice(-30), size:f.size }); });
+          }
+          if (!/^image\//.test(f.type)) { msgs.push('写真か動画を選んでください。'); return; }
+          if (nImg >= MAX_IMG) { msgs.push('写真は' + MAX_IMG + '枚までです。'); return; }
+          return shrinkImg(f).then(function(b){ return readB64(b).then(function(d){ st.media.push({ kind:'image', mime:'image/jpeg', data:d, name:f.name.slice(-30), size:b.size }); }); })
+            .catch(function(){ msgs.push('読めない写真がありました（' + f.name.slice(-20) + '）。'); });
+        });
+      }, Promise.resolve()).then(function(){ render(); if (msgs.length){ var e = app.querySelector('.err'); if (e){ e.textContent = msgs.join(' '); e.hidden = false; } } });
+    });
+    app.appendChild(list);
+    app.appendChild(el('div', { class:'nav' }, [el('button', { class:'btn sub', type:'button', text:'写真・動画を選ぶ', on:{ click:function(){ file.click(); } } })]));
+    app.appendChild(file);
+    app.appendChild(err);
+    app.appendChild(el('div', { class:'nav' }, [back(), el('button', { class:'btn', type:'button', text:'次へ', on:{ click:function(){ go(1); } } })]));
   }
   function renderConfirm(){
     app.appendChild(el('h1', { text:'この内容で診断します' }));
@@ -438,7 +509,7 @@ textarea{min-height:84px}
     btn.appendChild(el('span', { class:'spin' })); btn.appendChild(document.createTextNode('診断しています（30秒〜1分）'));
     err.hidden = true;
     if (!st.sent){ st.sent = true; sendLog(true); }
-    post('diagnose', { car:carInfo(), summary:summary('diag'), mode:MODE }).then(function(res){ st.diag = res.data; st.diagMeta = { id:res.id, issuedAt:res.issuedAt }; go(1); })
+    post('diagnose', { car:carInfo(), summary:summary('diag'), mode:MODE, media:st.media.map(function(m){ return { mime:m.mime, data:m.data }; }) }).then(function(res){ st.diag = res.data; st.diagMeta = { id:res.id, issuedAt:res.issuedAt }; go(1); })
       .catch(function(e){ btn.disabled = false; btn.textContent = 'もう一度診断する'; err.textContent = e.message; err.hidden = false; });
   }
   /* 診断の結果。信憑性の方針（2026-11-28 社長方針）：断定しない・金額は「その候補が原因だった場合の概算」・確定は入庫診断のあと・発行時点のまま保存 */
