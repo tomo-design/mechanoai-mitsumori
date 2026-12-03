@@ -125,11 +125,12 @@ html.still .shutter{animation:none}
 <script src="scan.js?v=1"></script>
 <script>
 /* 見積もり代行 Phase 0：車検証QR（メカノAIの読み取りを流用）→ 問診 → 有料Geminiで診断 → 近くの整備工場を探す。
-   ?mode=v1 で開くと、整備士が過去の実例を入れる形になり、最後に「答え」を入れて診断と見比べられる。 */
+   （2026-12-04 社長の指示で、整備士用の答え合わせ（?mode=v1）は使わない。下の v1 の分かれ道は通らない） */
 (function(){
   var API = 'https://asia-northeast1-mecanoai.cloudfunctions.net/mitsumori';
   var VERSION = 'monshin-0.4';
-  var MODE = /(^|[?&])mode=v1(&|$)/.test(location.search) ? 'v1' : 'v3';
+  /* 2026-12-04 社長「整備士用（答え合わせ）は外す」：?mode=v1 を付けても、お客様用の問診だけを出す */
+  var MODE = 'v3';
   /* 2026-12-04 社長「答えの欄はお客さん側にあってはダメ」→ 整備士用（v1）は、どの画面でも見出しで分かるようにする */
   if (MODE === 'v1') { var hs = document.querySelector('header span'); if (hs) hs.textContent = '整備士用（答え合わせ）'; document.title = '過去の実例を入れる（整備士用）｜見積もり代行 ミツカルAI'; }
   var app = document.getElementById('app'), bar = document.getElementById('bar');
