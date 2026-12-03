@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="robots" content="noindex,nofollow">
-<title>車の不調の問診と診断（試作）｜見積もり代行 ミツカルAI</title>
+<title>車の不調の問診と診断｜見積もり代行 ミツカルAI</title>
 <style>
 :root{--bg:#F5F4F1;--panel:#fff;--line:#E5E3DD;--ink:#1f2a33;--muted:#5d6670;--main:#006B42;--main-soft:#E2F3EA;--green:#00804F;--green-soft:#E2F3EA;--cta:#FFC400;--cta-deep:#F0B400;--on-cta:#15201A;--amber:#9A6B3C;--amber-soft:#F6EEDF;--red:#8A3A2E;--red-soft:#F5E4E1}
 *{box-sizing:border-box}
@@ -118,7 +118,7 @@ html.still .shutter{animation:none}
 </defs>
 </svg>
 <div class="shutter" aria-hidden="true"><span>見積もり代行 ミツカルAI</span></div>
-<header><b>見積もり代行 ミツカルAI</b><span>問診と診断（試作）</span><button type="button" class="still-btn" id="still" aria-pressed="false">動きを止める</button></header>
+<header><b>見積もり代行 ミツカルAI</b><span>問診と診断</span><button type="button" class="still-btn" id="still" aria-pressed="false">動きを止める</button></header>
 <div class="bar" aria-hidden="true"><i id="bar"></i></div>
 <main id="app" aria-live="polite"></main>
 <script src="qr-parse.js?v=1"></script>
@@ -130,6 +130,8 @@ html.still .shutter{animation:none}
   var API = 'https://asia-northeast1-mecanoai.cloudfunctions.net/mitsumori';
   var VERSION = 'monshin-0.4';
   var MODE = /(^|[?&])mode=v1(&|$)/.test(location.search) ? 'v1' : 'v3';
+  /* 2026-12-04 社長「答えの欄はお客さん側にあってはダメ」→ 整備士用（v1）は、どの画面でも見出しで分かるようにする */
+  if (MODE === 'v1') { var hs = document.querySelector('header span'); if (hs) hs.textContent = '整備士用（答え合わせ）'; document.title = '過去の実例を入れる（整備士用）｜見積もり代行 ミツカルAI'; }
   var app = document.getElementById('app'), bar = document.getElementById('bar');
   function gk(say, cls){ if (MODE === 'v1') return null; var d = document.createElement('div'); d.className = 'gk' + (cls ? ' ' + cls : ''); d.innerHTML = '<svg viewBox="0 0 124 124" aria-hidden="true" focusable="false"><use href="#geko"/></svg><p class="say">' + say + '</p>'; return d; }
   /* 動きを止めるボタン。押した人には次から動かさない（シャッターも出さない） */
@@ -315,7 +317,13 @@ html.still .shutter{animation:none}
       ? 'お客様から聞いたつもりで答えてください。最後に実際の原因と作業を入れると、AIの診断と見比べられます（答えはAIに渡しません）。'
       : 'ボタンを押して答えるだけで、3分ほどで終わります。最後に、AIが原因の候補を出し、近くの整備工場を探します。' }));
     var g0 = gk('整備士のゲコ吉です。<br>3分ほどで終わりますよ', 'big'); if (g0) app.appendChild(g0);
-    app.appendChild(el('div', { class:'q' }, [el('p', { class:'small', text:'これは試作です。答えた内容は、診断のためにGoogleのAI（Gemini）に送ります。名前や電話番号は聞きません。車検証のナンバーと車台番号は、この画面に表示するだけで送りません。' })]));
+    /* 整備士用のリンクがまちがってお客様に渡っても、ここでお客様用へ戻れるようにする */
+    if (MODE === 'v1') app.appendChild(el('div', { class:'q' }, [
+      el('h2', { text:'お客様へ' }),
+      el('p', { class:'hint', text:'ここは整備士用の画面です（最後に、実際の原因と金額を入れる「答え」の欄があります）。車の不調のご相談は、お客様用の問診から始めてください。' }),
+      el('div', { class:'nav' }, [el('a', { class:'btn sub', href:location.pathname, text:'お客様用の問診へ' })])
+    ]));
+    app.appendChild(el('div', { class:'q' }, [el('p', { class:'small', text:'答えた内容は、診断のためにGoogleのAI（Gemini）に送ります。名前や電話番号は聞きません。車検証のナンバーと車台番号は、この画面に表示するだけで送りません。' })]));
     app.appendChild(el('div', { class:'nav' }, [el('button', { class:'btn', type:'button', text:'はじめる', on:{ click:function(){ st.t0 = Date.now(); st.log = []; go(1); } } })]));
   }
   function renderShaken(){
@@ -607,7 +615,7 @@ html.still .shutter{animation:none}
     var shopBox = el('div', {});
     app.appendChild(shopBox);
     renderShops(shopBox, d);
-    app.appendChild(el('p', { class:'small', text:'回答時間 ' + Math.floor(secs / 60) + '分' + (secs % 60) + '秒。これは試作です。' }));
+    app.appendChild(el('p', { class:'small', text:'回答時間 ' + Math.floor(secs / 60) + '分' + (secs % 60) + '秒。' }));
     app.appendChild(el('div', { class:'nav' }, [el('button', { class:'btn ghost', type:'button', text:'もう1件', on:{ click:function(){ location.reload(); } } })]));
   }
   function renderShops(box, d){
