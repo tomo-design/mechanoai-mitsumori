@@ -71,6 +71,9 @@ textarea{min-height:84px}
 .note{background:#fff;border:1px dashed var(--line);border-radius:12px;padding:10px 12px;margin:0 0 12px;font-size:.88rem}
 .answer{background:#fff8e6;border:1px dashed #d9b46a;border-radius:12px;padding:12px;font-size:.92rem}
 @media (max-width:380px){.opts{grid-template-columns:minmax(0,1fr)}}
+/* 2026-12-03 社長「この2列を1列に」：スマホで最後の1〜3文字だけ次の行に落ちないように。日本語は文節で折り返し、段落の最後の行を短くしない（対応していないブラウザは今まで通り） */
+body{word-break:auto-phrase;text-wrap:pretty}h1,h2,h3,h4{text-wrap:balance}
+.nav.stack .btn{flex-basis:100%}
 /* 2026-12-03 社長「ミツカルAIのお客様用も同時に変えてくれ」→ 工場登録ページと同じ整備士ガエル「ゲコ吉」とシャッター（ジェミニーと決めた）。料金や「無料」の文字は動かさない。動きは止められる */
 .shutter{position:fixed;inset:0;z-index:60;pointer-events:none;display:flex;align-items:center;justify-content:center;background:linear-gradient(90deg,rgba(0,0,0,.10),transparent 18%,transparent 82%,rgba(0,0,0,.10)),repeating-linear-gradient(180deg,#EEF2EF 0,#D5DCD8 13px,#A9B4AE 16px,#7F8B85 17px,#EEF2EF 18px);border-bottom:8px solid #5E6A64;transform:translateY(-101%);animation:shutter .8s cubic-bezier(.6,0,.3,1) .2s both}
 .shutter span{background:var(--cta);color:var(--on-cta);font-weight:900;font-size:17px;line-height:1.5;padding:8px 20px;border-radius:8px;border:3px solid #15201A;box-shadow:0 4px 0 #15201A}
@@ -283,7 +286,7 @@ html.still .shutter{animation:none}
     var next = el('button', { class:'btn', text:'次へ', type:'button', on:{ click:function(){ go(1); } } });
     if (q.opts){
       var cur0 = st.a[k];
-      var wrap = el('div', { class:'opts' + (q.opts.some(function(o){ return o.length > 14; }) ? ' one' : '') });
+      var wrap = el('div', { class:'opts' + (q.opts.some(function(o){ return o.length > 9; }) ? ' one' : '') });
       q.opts.forEach(function(o){
         var on = q.multi ? (Array.isArray(cur0) && cur0.indexOf(o) >= 0) : cur0 === o;
         wrap.appendChild(el('button', { class:'opt', type:'button', 'aria-pressed':on ? 'true' : 'false', text:o, on:{ click:function(){
@@ -306,7 +309,7 @@ html.still .shutter{animation:none}
     if (next) next.disabled = !answered(q, k);
   }
   function renderIntro(){
-    app.appendChild(el('h1', { text: MODE === 'v1' ? '過去の実例を入れる（整備士用）' : '車の不調について、いくつか質問します' }));
+    app.appendChild(el('h1', { text: MODE === 'v1' ? '過去の実例を入れる（整備士用）' : '車の不調について教えてください' }));
     app.appendChild(el('p', { class:'lead', text: MODE === 'v1'
       ? 'お客様から聞いたつもりで答えてください。最後に実際の原因と作業を入れると、AIの診断と見比べられます（答えはAIに渡しません）。'
       : 'ボタンを押して答えるだけで、3分ほどで終わります。最後に、AIが原因の候補を出し、近くの整備工場を探します。' }));
@@ -639,7 +642,7 @@ html.still .shutter{animation:none}
       navigator.geolocation.getCurrentPosition(function(p){ search(here, { lat:p.coords.latitude, lng:p.coords.longitude }); },
         function(){ here.disabled = false; err.textContent = '現在地が使えませんでした。市区町村で探してください。'; err.hidden = false; }, { timeout:15000, maximumAge:600000 });
     } } });
-    box.appendChild(el('div', { class:'nav' }, [b, here])); box.appendChild(err);
+    box.appendChild(el('div', { class:'nav stack' }, [b, here])); box.appendChild(err);
   }
   function go(d){
     var S = screens();
