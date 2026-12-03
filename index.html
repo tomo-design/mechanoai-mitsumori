@@ -315,7 +315,7 @@ html.still .shutter{animation:none}
     app.appendChild(el('h1', { text: MODE === 'v1' ? '過去の実例を入れる（整備士用）' : '車の不調について教えてください' }));
     app.appendChild(el('p', { class:'lead', text: MODE === 'v1'
       ? 'お客様から聞いたつもりで答えてください。最後に実際の原因と作業を入れると、AIの診断と見比べられます（答えはAIに渡しません）。'
-      : 'ボタンを押して答えるだけで、3分ほどで終わります。最後に、AIが原因の候補を出し、近くの整備工場を探します。' }));
+      : 'ボタンを押して答えるだけで、3分ほどで終わります。最後に、整備士が作ったAIが原因の候補を出し、近くの整備工場を探します。' }));
     var g0 = gk('整備士のゲコ吉です。<br>3分ほどで終わりますよ', 'big'); if (g0) app.appendChild(g0);
     /* 整備士用のリンクがまちがってお客様に渡っても、ここでお客様用へ戻れるようにする */
     if (MODE === 'v1') app.appendChild(el('div', { class:'q' }, [
@@ -557,8 +557,11 @@ html.still .shutter{animation:none}
     app.appendChild(err);
     app.appendChild(el('div', { class:'nav' }, [back(), send]));
   }
+  /* 2026-12-04 社長「Failed to fetch になって診断できない」：通信が届かなかったとき、英語の「Failed to fetch」をそのまま出さない */
+  var NET_ERR = '通信がつながらず、結果を受け取れませんでした。電波のよい所で、もう一度お試しください（入れた内容は残っています）。';
   function post(action, data){
     return fetch(API, { method:'POST', headers:{ 'Content-Type':'application/json' }, body:JSON.stringify({ action:action, data:data }) })
+      .catch(function(){ throw new Error(NET_ERR); })
       .then(function(r){ return r.json().catch(function(){ return { ok:false }; }); })
       .then(function(res){ if (!res || !res.ok) throw new Error((res && res.error) || 'うまくいきませんでした。少し時間をおいて、もう一度お試しください。'); return res; });
   }
