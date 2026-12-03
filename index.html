@@ -557,8 +557,11 @@ html.still .shutter{animation:none}
     app.appendChild(err);
     app.appendChild(el('div', { class:'nav' }, [back(), send]));
   }
+  /* 2026-12-04 社長「Failed to fetch になって診断できない」：通信が届かなかったとき、英語の「Failed to fetch」をそのまま出さない */
+  var NET_ERR = '通信がつながらず、結果を受け取れませんでした。電波のよい所で、もう一度お試しください（入れた内容は残っています）。';
   function post(action, data){
     return fetch(API, { method:'POST', headers:{ 'Content-Type':'application/json' }, body:JSON.stringify({ action:action, data:data }) })
+      .catch(function(){ throw new Error(NET_ERR); })
       .then(function(r){ return r.json().catch(function(){ return { ok:false }; }); })
       .then(function(res){ if (!res || !res.ok) throw new Error((res && res.error) || 'うまくいきませんでした。少し時間をおいて、もう一度お試しください。'); return res; });
   }
