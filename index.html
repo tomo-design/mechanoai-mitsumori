@@ -42,6 +42,7 @@ textarea{min-height:84px}
 .scandot{flex:none;width:9px;height:9px;border-radius:50%;background:#7FC2AA;box-shadow:0 0 7px #7FC2AA;animation:scanPulse 1s infinite}
 @keyframes scanPulse{0%,100%{opacity:1;transform:scale(1)}50%{opacity:.3;transform:scale(.7)}}
 .torch{background:none;border:0;font-size:20px;padding:0 4px;opacity:.55;cursor:pointer}
+.qrhow{margin:0 0 8px}.qrhow summary{cursor:pointer;font-size:.85rem;color:var(--main);padding:4px 0}.qrhow img{display:block;width:100%;max-width:460px;height:auto;border-radius:8px;border:1px solid var(--line);margin-top:6px}.qrhow .hint{margin:4px 0 0}
 .scanctrls{display:flex;align-items:center;gap:8px;margin-top:8px;flex-wrap:wrap}
 .btn.sm{padding:8px 12px;font-size:.85rem;font-weight:700}
 .zoom{flex:1;display:flex;align-items:center;gap:8px;min-width:140px;font-size:.8rem;color:var(--muted)}
@@ -349,6 +350,9 @@ html.still .shutter{animation:none}
     var file = el('input', { type:'file', accept:'image/*', capture:'environment', hidden:'' });
     app.appendChild(el('div', { class:'q' }, [el('h2', { text:'車検証のQRコードを読みます' }),
       el('p', { class:'hint', text:'QRが4〜5個並ぶ車検証は、2つずつ横にずらして写してください（順番は問いません）。ぼやける時は少し離すか、画面をタップしてピントを合わせてください。' }),
+      el('details', { class:'qrhow' }, [el('summary', { text:'🔍 写し方のコツを見る（動く見本）' }),
+        el('img', { src:'qr-scan-sample.gif', width:'920', height:'560', loading:'lazy', alt:'写し方の見本：車検証の右下に並ぶQRを、左から2つずつ横にずらして写していく動き（架空の車検証）' }),
+        el('p', { class:'hint', text:'※架空の車検証の見本です。' })]),
       cam, el('div', { class:'scanctrls' }, [camSw, zw, rescanBtn]), prog]));
     app.appendChild(file);
     app.appendChild(el('div', { class:'nav' }, [back(),
