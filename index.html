@@ -323,7 +323,7 @@ html.still .shutter{animation:none}
       el('p', { class:'hint', text:'ここは整備士用の画面です（最後に、実際の原因と金額を入れる「答え」の欄があります）。車の不調のご相談は、お客様用の問診から始めてください。' }),
       el('div', { class:'nav' }, [el('a', { class:'btn sub', href:location.pathname, text:'お客様用の問診へ' })])
     ]));
-    app.appendChild(el('div', { class:'q' }, [el('p', { class:'small', text:'これは試作です。答えた内容は、診断のためにGoogleのAI（Gemini）に送ります。名前や電話番号は聞きません。車検証のナンバーと車台番号は、この画面に表示するだけで送りません。' })]));
+    app.appendChild(el('div', { class:'q' }, [el('p', { class:'small', text:'答えた内容は、診断のためにGoogleのAI（Gemini）に送ります。名前や電話番号は聞きません。車検証のナンバーと車台番号は、この画面に表示するだけで送りません。' })]));
     app.appendChild(el('div', { class:'nav' }, [el('button', { class:'btn', type:'button', text:'はじめる', on:{ click:function(){ st.t0 = Date.now(); st.log = []; go(1); } } })]));
   }
   function renderShaken(){
@@ -615,7 +615,7 @@ html.still .shutter{animation:none}
     var shopBox = el('div', {});
     app.appendChild(shopBox);
     renderShops(shopBox, d);
-    app.appendChild(el('p', { class:'small', text:'回答時間 ' + Math.floor(secs / 60) + '分' + (secs % 60) + '秒。これは試作です。' }));
+    app.appendChild(el('p', { class:'small', text:'回答時間 ' + Math.floor(secs / 60) + '分' + (secs % 60) + '秒。' }));
     app.appendChild(el('div', { class:'nav' }, [el('button', { class:'btn ghost', type:'button', text:'もう1件', on:{ click:function(){ location.reload(); } } })]));
   }
   function renderShops(box, d){
